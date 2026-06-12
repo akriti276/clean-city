@@ -1,0 +1,154 @@
+datasource db {
+  provider = "sqlite"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id                 String              @id @default(uuid())
+  email              String              @unique
+  passwordHash       String
+  name               String
+  role               String              @default("CITIZEN") // CITIZEN, WORKER, OFFICER, CONTRACTOR, ADMIN
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  profile            Profile?
+  reportsSubmitted   Report[]            @relation("CitizenReports")
+  reportsAssigned    Report[]            @relation("WorkerReports")
+  assignmentsCreated Assignment[]        @relation("AssignedBy")
+  assignmentsWorker  Assignment[]        @relation("WorkerAssignments")
+  auditLogs          AuditLog[]
+  rewardTransactions RewardTransaction[]
+  notifications      Notification[]
+  workerMetrics      WorkerMetric?
+}
+
+model Profile {
+  id         String   @id @default(uuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone      String?
+  avatarUrl  String?
+  ecoPoints  Int      @default(0)
+  level      Int      @default(1)
+  streak     Int      @default(0)
+  badges     String   @default("[]") // JSON string of earned badge identifiers
+  updatedAt  DateTime @updatedAt
+}
+
+model Report {
+  id             String        @id @default(uuid())
+  title          String
+  description    String
+  category       String        @default("MIXED") // PLASTIC, ORGANIC, ELECTRONIC, CONSTRUCTION, HAZARDOUS, MEDICAL, MIXED
+  status         String        @default("SUBMITTED") // SUBMITTED, VERIFIED, ASSIGNED, IN_PROGRESS, PENDING_REVIEW, RESOLVED, REJECTED
+  severity       String        @default("LOW") // LOW, MEDIUM, HIGH, CRITICAL
+  volume         String        @default("SMALL") // SMALL, MEDIUM, LARGE, MASSIVE
+  latitude       Float
+  longitude      Float
+  address        String?
+  imageUrl       String?
+  videoUrl       String?
+  citizenId      String
+  citizen        User          @relation("CitizenReports", fields: [citizenId], references: [id])
+  workerId       String?
+  worker         User?         @relation("WorkerReports", fields: [workerId], references: [id])
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  assignments    Assignment[]
+  auditLogs      AuditLog[]
+  aiPrediction   AIPrediction?
+}
+
+model Assignment {
+  id             String     @id @default(uuid())
+  reportId       String
+  report         Report     @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  workerId       String
+  worker         User       @relation("WorkerAssignments", fields: [workerId], references: [id])
+  assignedById   String
+  assignedBy     User       @relation("AssignedBy", fields: [assignedById], references: [id])
+  status         String     @default("ASSIGNED")
+  routeDetails   String?    // JSON string storing routing coordinates
+  notes          String?
+  scheduledFor   DateTime?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  beforeImageUrl String?
+  afterImageUrl  String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+}
+
+model AIPrediction {
+  id                 String   @id @default(uuid())
+  reportId           String   @unique
+  report             Report   @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  predictedCategory  String
+  categoryConfidence Float
+  predictedSeverity  String
+  severityConfidence Float
+  predictedVolume    String
+  volumeConfidence   Float
+  isDuplicate        Boolean  @default(false)
+  duplicateReportId  String?
+  isIllegalDumping   Boolean  @default(false)
+  recommendation     String?
+  createdAt          DateTime @default(now())
+}
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  reportId       String
+  report         Report   @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id])
+  action         String
+  previousStatus String?
+  newStatus      String
+  remarks        String?
+  timestamp      DateTime @default(now())
+}
+
+model RewardTransaction {
+  id              String   @id @default(uuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  points          Int
+  transactionType String   // e.g. "REPORT_SUBMISSION", "REPORT_RESOLUTION", "STREAK_BONUS"
+  description     String
+  timestamp       DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   // e.g. "INFO", "REPORT_STATUS", "REWARD"
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Challenge {
+  id           String   @id @default(uuid())
+  title        String
+  description  String
+  targetPoints Int
+  status       String   @default("ACTIVE") // ACTIVE, COMPLETED, EXPIRED
+  startDate    DateTime
+  endDate      DateTime
+}
+
+model WorkerMetric {
+  id                    String   @id @default(uuid())
+  workerId              String   @unique
+  worker                User     @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  jobsCompleted         Int      @default(0)
+  averageResolutionTime Float    @default(0.0) // in hours
+  rating                Float    @default(5.0)
+  updatedAt             DateTime @updatedAt
+}
